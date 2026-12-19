@@ -6,6 +6,7 @@
 | Raw config | A config source before composition, interpolation, recipe expansion, or overrides. | Used for source records and raw snapshots. |
 | Composed config | The result returned by `weave.compose_config(...)` or commandless config-arg helpers. | Contains resolved, unresolved, redacted, provenance, manifest, and fingerprint data. |
 | Resolved config | The final plain-data view after interpolation and validation. | Returned to callers; persistence is caller-owned. |
+| Config view | A read-only `ConfigView` snapshot exposed by `.cfg` on composition results. | Supports dot and bracket access. An entrypoint result also exposes selected target instances at their config paths. |
 | Structural directive | One exact `_resolve_` envelope that names a call-scoped resolver, its version, and resolver-owned arguments. | Remains authored data during composition and fingerprinting. |
 | Structural resolution | Explicit post-composition replacement of structural directives with executable plain values. | Runs before target construction, without mutating authored identity. |
 | Structural resolution record | Ordered, schema-versioned, redacted evidence describing one successful resolution. | Contains the declaration and output kind, never the runtime output value. |

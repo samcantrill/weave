@@ -39,6 +39,7 @@ from .fingerprints import (
 )
 from .provenance import ConfigProvenance
 from .recipes import RecipeCatalog, RecipeImplementation
+from .source_maps import ConfigPath
 from .structural import (
     StructuralResolutionRecord,
     StructuralResolutionRequest,
@@ -48,6 +49,7 @@ from .structural import (
     _ensure_no_unresolved_structural_directives,
     resolve_structural,
 )
+from .view import ConfigView
 
 
 __default_recipe_catalog: RecipeCatalog | None = None
@@ -189,6 +191,11 @@ class ComposedConfig:
         )
     )
 
+    @property
+    def cfg(self) -> ConfigView:
+        """Read resolved settings without constructing targets or resolving directives."""
+        return ConfigView(self.resolved)
+
 
 @dataclass(frozen=True, slots=True)
 class ConfigArgvWarning:
@@ -261,6 +268,11 @@ class ConfigArgvCompositionResult:
         object.__setattr__(self, "scoped_overlays", tuple(self.scoped_overlays))
         object.__setattr__(self, "unparsed_args", tuple(self.unparsed_args))
         object.__setattr__(self, "warnings", tuple(self.warnings))
+
+    @property
+    def cfg(self) -> ConfigView:
+        """Read the composed settings using dot or bracket access."""
+        return self.composed_config.cfg
 
     def to_dict(self) -> dict[str, PlainData]:
         return {
@@ -399,6 +411,20 @@ class ConfigArgsCompositionResult:
                 raise ConfigValidationError("ConfigArgsCompositionResult.objects keys must be non-empty strings")
         object.__setattr__(self, "objects", objects)
         object.__setattr__(self, "selected_objects", _normalize_selected_object_metadata(self.selected_objects))
+
+    @property
+    def cfg(self) -> ConfigView:
+        """Expose selected targets at their config paths, independent of aliases."""
+        if not self.selected_objects:
+            return self.composed_config.cfg
+        selected: dict[ConfigPath, object] = {}
+        for spec in self.selected_objects:
+            path = tuple(cast(str, spec["path"]).split("."))
+            key = cast(str, spec["key"])
+            # Multiple aliases may select the same path. Retain every result
+            # in objects, and consistently expose the first at the config path.
+            selected.setdefault(path, self.objects[key])
+        return ConfigView(self.composed_config.resolved, _selected=selected)
 
     def to_dict(self) -> dict[str, PlainData]:
         return {
@@ -1472,6 +1498,7 @@ __all__ = [
     "ArgvUnparsedArg",
     "ArgvValueOverride",
     "ComposedConfig",
+    "ConfigView",
     "ConfigArgsCompositionResult",
     "ConfigArgsInspectionResult",
     "ConfigBaseRequest",

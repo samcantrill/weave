@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 from pprint import pprint
-from typing import cast
 
 from weave import (
     ConfigEntrypoint,
@@ -52,6 +51,7 @@ def main() -> None:
     )
     print("resolved config:")
     pprint(result.composed_config.resolved, sort_dicts=True)
+    assert result.cfg.trainer.epochs == 5
 
     warning_result = compose_config_from_args(
         BASE_CONFIG,
@@ -76,7 +76,7 @@ def main() -> None:
     entrypoint = ConfigEntrypoint(
         base_resolver=_resolve_base,
         base_context={"profile": "adapter-demo"},
-        selected_objects={"service": "service"},
+        selected_objects={"adapter": "service"},
     )
     selected_result = entrypoint.compose_args(
         [
@@ -87,7 +87,14 @@ def main() -> None:
 
     print("base resolver details:")
     pprint(selected_result.base_details, sort_dicts=True)
-    service = cast(AdapterService, selected_result.objects["service"])
+    cfg = selected_result.cfg
+    print("first group", cfg.analysis.groups[0].name)
+    print("tolerance", cfg.analysis.tolerance)
+    service = cfg.service
+    assert isinstance(service, AdapterService)
+    assert service is selected_result.objects["adapter"]
+    assert service.retries == 3
+    print("declared target", selected_result.composed_config.cfg.service._target_)
     print("selected service:")
     pprint(service, sort_dicts=True)
     print("serialized selected-object metadata:")

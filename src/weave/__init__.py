@@ -20,6 +20,7 @@ if TYPE_CHECKING:
         ARTIFACT_SAFE_FINGERPRINT_POLICY,
         ARTIFACT_SAFE_RUNTIME_REPLAY,
         ComposedConfig,
+        ConfigView,
         ConfigEntrypoint,
         ConfigCompositionInspection,
         ConfigCompositionStageRecord,
@@ -59,6 +60,7 @@ _OPTIONAL_SYMBOLS: Final = frozenset(
         "decode_ordered_config",
         "ordered_config_fingerprint",
         "ComposedConfig",
+        "ConfigView",
         "ConfigEntrypoint",
         "ConfigCompositionInspection",
         "ConfigCompositionStageRecord",
@@ -108,6 +110,7 @@ def _resolve_optional_symbol(name: str) -> object:
             return getattr(target_checks, name)
         case (
             "ComposedConfig"
+            | "ConfigView"
             | "ConfigEntrypoint"
             | "ConfigCompositionInspection"
             | "ConfigCompositionStageRecord"
@@ -185,6 +188,7 @@ __all__ = [
     "__version__",
     "ConfigError",
     "ComposedConfig",
+    "ConfigView",
     "ConfigEntrypoint",
     "ConfigCompositionInspection",
     "ConfigCompositionStageRecord",
