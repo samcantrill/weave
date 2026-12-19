@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import cast
+from typing import Any, cast
 
 from .plain import PlainData, to_plain_data
 
@@ -23,7 +23,7 @@ from .includes import (
     expand_config_includes,
     resolve_include_target,
 )
-from .interpolation import resolve_interpolation, scan_resolver_expressions
+from .interpolation import _snapshot_environment, resolve_interpolation, scan_resolver_expressions
 from .load import load_config
 from .load import load_config_with_source_text
 from .merge import merge_configs
@@ -96,6 +96,7 @@ def inspect_config_composition(
     overlays: Sequence[str | Path] = (),
     overrides: Sequence[str] = (),
     include_raw_source_snapshots: bool = False,
+    environment: Mapping[str, str] | None = None,
 ) -> ConfigCompositionInspection:
     return _inspect_config_composition(
         config_path=config_path,
@@ -103,6 +104,7 @@ def inspect_config_composition(
         overlays=overlays,
         overrides=overrides,
         include_raw_source_snapshots=include_raw_source_snapshots,
+        environment=environment,
         argv_scoped_overlays=(),
     )
 
@@ -115,6 +117,7 @@ def _inspect_config_composition_with_argv_scoped_overlays(
     overlays: Sequence[str | Path] = (),
     overrides: Sequence[str] = (),
     include_raw_source_snapshots: bool = False,
+    environment: Mapping[str, str] | None = None,
 ) -> ConfigCompositionInspection:
     """Private argv-path composition helper used until the public Phase 3 API exists."""
 
@@ -124,6 +127,7 @@ def _inspect_config_composition_with_argv_scoped_overlays(
         overlays=overlays,
         overrides=overrides,
         include_raw_source_snapshots=include_raw_source_snapshots,
+        environment=environment,
         argv_scoped_overlays=tuple(argv_scoped_overlays),
         emit_argv_scoped_overlay_stage=True,
     )
@@ -136,9 +140,11 @@ def _inspect_config_composition(
     overlays: Sequence[str | Path] = (),
     overrides: Sequence[str] = (),
     include_raw_source_snapshots: bool = False,
+    environment: Mapping[str, str] | None = None,
     argv_scoped_overlays: Sequence[ArgvScopedOverlay] = (),
     emit_argv_scoped_overlay_stage: bool = False,
 ) -> ConfigCompositionInspection:
+    environment = _snapshot_environment(environment)
     if not isinstance(recipe_catalog, RecipeCatalog):
         raise ConfigValidationError("recipe_catalog must be a RecipeCatalog")
 
@@ -472,6 +478,7 @@ def _inspect_config_composition(
     )
     resolved = resolve_interpolation(
         expanded_artifact_safe,
+        environment=environment,
         path="$",
         source_kind=base_source.kind,
         source_order=base_source.order,
@@ -683,6 +690,7 @@ def compose_config(
     overlays: Sequence[str | Path] = (),
     overrides: Sequence[str] = (),
     include_raw_source_snapshots: bool = False,
+    environment: Mapping[str, str] | None = None,
 ) -> ComposedConfig:
     return inspect_config_composition(
         config_path=config_path,
@@ -690,6 +698,7 @@ def compose_config(
         overlays=overlays,
         overrides=overrides,
         include_raw_source_snapshots=include_raw_source_snapshots,
+        environment=environment,
     ).to_composed_config()
 
 
@@ -713,7 +722,8 @@ def _apply_user_composition_overrides(
         include_record = include_record_by_path.get(include_site_path)
 
         if include_record is None:
-            if override.operation != "add":
+            selected_reference = _is_selection_reference(staged, include_site_path[:-1])
+            if override.operation != "add" and not selected_reference:
                 raise _user_composition_error(
                     "Cannot update non-existent include site.",
                     code="missing_include_site",
@@ -731,6 +741,7 @@ def _apply_user_composition_overrides(
                 include_site_path=include_site_path,
                 base_source=base_source,
                 raw_source_texts=raw_source_texts,
+                replace_reference=selected_reference and override.operation != "add",
             )
             user_include_records.extend(include_records)
             continue
@@ -816,6 +827,15 @@ def _replace_existing_include_site(
     return staged, include_records
 
 
+def _is_selection_reference(config: Mapping[str, Any], path: ConfigPath) -> bool:
+    value: Any = config
+    for segment in path:
+        if not isinstance(value, Mapping) or segment not in value:
+            return False
+        value = value[segment]
+    return isinstance(value, str) and re.fullmatch(r"\$\{[^{}:]+\}", value) is not None
+
+
 def _add_brand_new_include_site(
     config: dict[str, PlainData],
     *,
@@ -823,6 +843,7 @@ def _add_brand_new_include_site(
     include_site_path: ConfigPath,
     base_source: ConfigSource,
     raw_source_texts: dict[str, str] | None,
+    replace_reference: bool = False,
 ) -> tuple[dict[str, PlainData], tuple[IncludeSiteRecord, ...]]:
     authored_target = _as_include_target(
         include_override,
@@ -855,7 +876,7 @@ def _add_brand_new_include_site(
         override=include_override,
         allow_create=True,
     )
-    if key in parent:
+    if key in parent and not replace_reference:
         raise _user_composition_error(
             "Cannot add a new include at an existing concrete include site parent.",
             code="existing_include_container",

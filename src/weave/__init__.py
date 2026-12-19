@@ -10,11 +10,17 @@ from .__version__ import __version__
 from .errors import ConfigError
 
 if TYPE_CHECKING:
+    from .ordered import (
+        encode_ordered_config,
+        decode_ordered_config,
+        ordered_config_fingerprint,
+    )
     from .api import (
         ARTIFACT_SAFE_FINGERPRINT_LABEL,
         ARTIFACT_SAFE_FINGERPRINT_POLICY,
         ARTIFACT_SAFE_RUNTIME_REPLAY,
         ComposedConfig,
+        ConfigView,
         ConfigEntrypoint,
         ConfigCompositionInspection,
         ConfigCompositionStageRecord,
@@ -50,7 +56,11 @@ _RESOLVED_SYMBOLS: dict[str, object] = {
 }
 _OPTIONAL_SYMBOLS: Final = frozenset(
     {
+        "encode_ordered_config",
+        "decode_ordered_config",
+        "ordered_config_fingerprint",
         "ComposedConfig",
+        "ConfigView",
         "ConfigEntrypoint",
         "ConfigCompositionInspection",
         "ConfigCompositionStageRecord",
@@ -86,6 +96,10 @@ _OPTIONAL_SYMBOLS: Final = frozenset(
 
 def _resolve_optional_symbol(name: str) -> object:
     match name:
+        case "encode_ordered_config" | "decode_ordered_config" | "ordered_config_fingerprint":
+            from . import ordered
+
+            return getattr(ordered, name)
         case "instantiate":
             from .instantiate.recursive import instantiate as _instantiate
 
@@ -96,6 +110,7 @@ def _resolve_optional_symbol(name: str) -> object:
             return getattr(target_checks, name)
         case (
             "ComposedConfig"
+            | "ConfigView"
             | "ConfigEntrypoint"
             | "ConfigCompositionInspection"
             | "ConfigCompositionStageRecord"
@@ -167,9 +182,13 @@ if not isinstance(_module, _WeavePackage):
     _module.__class__ = _WeavePackage
 
 __all__ = [
+    "encode_ordered_config",
+    "decode_ordered_config",
+    "ordered_config_fingerprint",
     "__version__",
     "ConfigError",
     "ComposedConfig",
+    "ConfigView",
     "ConfigEntrypoint",
     "ConfigCompositionInspection",
     "ConfigCompositionStageRecord",

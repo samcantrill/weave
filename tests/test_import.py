@@ -39,6 +39,8 @@ def test_public_config_args_import_surface_is_narrow() -> None:
     import weave.api as api
 
     assert weave.ConfigEntrypoint is api.ConfigEntrypoint
+    assert weave.ConfigView is api.ConfigView
+    assert "ConfigView" in dir(weave)
     assert weave.compose_config_from_args is api.compose_config_from_args
     assert weave.inspect_config_args is api.inspect_config_args
     assert weave.compose_config_from_argv is api.compose_config_from_argv
