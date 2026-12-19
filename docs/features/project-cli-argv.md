@@ -85,14 +85,28 @@ unless selectors are configured.
 ```python
 entrypoint = ConfigEntrypoint(
     base_config_path="configs/base.yaml",
-    selected_objects={"service": "service"},
+    selected_objects={"adapter": "service"},
 )
 result = entrypoint.compose_args(["service.retries=3"])
-service = result.objects["service"]
+cfg = result.cfg
+service = cfg.service
+assert service is result.objects["adapter"]
+assert result.composed_config.cfg.service.retries == 3
 ```
 
-`result.to_dict()` includes selected-object metadata but never serializes Python
-objects.
+The alias `adapter` belongs to `result.objects`. The [read-only view](config-composition.md#dot-access)
+uses the original path. For example, selecting `["analysis.metric"]` exposes
+the constructed metric at `cfg.analysis.metric`. Read the declaration at
+`result.composed_config.cfg.analysis.metric`. Reading either view never calls
+a constructor. `result.to_dict()` includes the selection metadata and omits
+the view and Python objects.
+
+Selecting a whole section or list constructs its nested targets recursively.
+The section remains navigable, so `cfg.steps[0].service` can be an instance.
+Once a target is reached, its own Python attributes and methods apply.
+If a child inside a plain section is also selected directly, its direct
+selection takes precedence. When multiple aliases select the same path, the
+first alias supplies the view's value. All results remain available by alias.
 
 ## Retained Argv Helper Names
 

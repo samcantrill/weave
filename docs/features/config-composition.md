@@ -3,6 +3,56 @@
 `weave` composes trusted project configuration into deterministic plain data and
 auditable records.
 
+## Dot access
+
+Bind `cfg = result.cfg` once after composition. Each access to `.cfg` builds a
+read-only snapshot of the resolved settings, including the effects of includes,
+overlays, recipes, overrides and interpolation. You can pass a section to a
+function that only needs those settings.
+
+```python
+from weave import ConfigView, compose_config
+
+def group_names(section: ConfigView) -> list[str]:
+    return [group.name for group in section.groups]
+
+result = compose_config(
+    "examples/project-cli-argv/configs/experiment.yaml",
+    overrides=["analysis.tolerance=0.1"],
+)
+cfg = result.cfg
+assert group_names(cfg.analysis) == ["baseline", "comparison"]
+assert cfg.analysis.tolerance == cfg["analysis"]["tolerance"] == 0.1
+```
+
+| Config node | What you read |
+| --- | --- |
+| Scalar or YAML `null` | The native Python value, including `None`, `False` or `0` |
+| Mapping, including an empty mapping | Another `ConfigView` with iteration in config order |
+| List | A tuple with the same order and duplicates. Mappings inside it support dot access. |
+| Unselected `_target_` or an unresolved `_resolve_` | A section containing the declaration. Reading it performs no construction or resolution. |
+| Explicitly constructed target on an entrypoint result | The exact return value, including a partial, a mutable object, a dictionary, a list or `None` |
+
+Use brackets for dynamic keys, Python keywords, names such as
+`cfg["learning-rate"]` and names that collide with attributes such as
+`cfg["items"]`. Each bracket lookup takes one literal key. `cfg["a.b"]`
+and `cfg.a.b` address different entries.
+
+A missing attribute raises `AttributeError` with the full path, for example
+`$.analysis.groups[0].name`, and a spelling suggestion when available.
+A missing bracket key raises `KeyError`. Use `cfg.analysis.get("limit", 10)`
+for an optional key. An explicit `null` returns `None` even with a default.
+
+Use composition overrides to change settings. Assignment and deletion through
+the view are disabled. A selected target retains its own Python behavior,
+including any mutability. See [selected instantiation](project-cli-argv.md#selected-instantiation)
+for aliases and nested selections.
+
+The view exposes resolved values, which may include secrets. Use `.redacted`
+for display and `.resolved` for plain dictionaries and lists on the composed
+config. Views and runtime objects stay out of result exports, manifests and
+fingerprints.
+
 ## Ordered configuration sequences
 
 YAML lists are ordered: composition, includes, references, instantiation and
@@ -94,6 +144,7 @@ resolvers nor expands recipes early.
 from weave import (
     ConfigEntrypoint,
     ConfigError,
+    ConfigView,
     Recipe,
     RecipeCatalog,
     compose_config,

@@ -9,7 +9,7 @@ construction.
 
 | Example | Demonstrates |
 | --- | --- |
-| `config-composition.basic` | Base YAML plus overlay YAML, ordinary update/add overrides, and the `resolved`, `unresolved`, and `redacted` config views. |
+| [`config-composition.basic`](config-composition/basic/) | Read overrides and overlays through `.cfg`, pass a section to a function, and inspect resolved, unresolved and redacted data. |
 | `config-composition.includes` | Local `_include_` files, nested includes relative to the including file, user include replacement, brand-new include addition, and include source artifacts. |
 | `config-composition.replacement-overlays` | Multi-overlay order and intentional mapping replacement with `_replace_: true`. |
 | `config-composition.errors` | Structured config errors for missing includes, invalid include overrides, unsupported resolvers, and unsupported `_copy_`. |
@@ -17,7 +17,7 @@ construction.
 | `artifact-safety` | Metadata-only source artifacts, provenance, redaction, resolver facts, artifact-safe fingerprint comparison, raw snapshot defaults, and raw snapshot opt-in. |
 | `target-instantiation` | Explicit construction of trusted `_target_` object graphs with nested targets, `_args_`, `_partial_`, and `_inject_`. |
 | `structural-resolution` | Resolve runtime-dependent plain values after composition with a call-scoped implementation, inspect safe records, then explicitly instantiate targets. |
-| `project-cli-argv` | Project-owned config-arg adapter flow through `compose_config_from_args` and `ConfigEntrypoint`, including scoped overlays, passthrough args, resolver metadata, selected instantiation, migration diagnostics, and helper-local warnings. |
+| [`project-cli-argv`](project-cli-argv/) | Use `ConfigEntrypoint` to read nested settings and a selected service through `.cfg`. Also covers scoped overlays, passthrough args, resolver metadata, migration diagnostics and warnings. |
 
 ## Run
 

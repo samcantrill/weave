@@ -5,10 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 from pprint import pprint
 
-from weave import compose_config
+from weave import ConfigView, compose_config
 
 
 HERE = Path(__file__).resolve().parent
+
+
+def describe_checks(checks: ConfigView) -> str:
+    return f"threshold {checks.threshold}" if checks.enabled else "disabled"
 
 
 def main() -> None:
@@ -21,6 +25,14 @@ def main() -> None:
             '+pipeline.tags=["composition","smoke"]',
         ),
     )
+
+    cfg = composed.cfg
+    assert cfg.settings.batch_size == 8
+    assert cfg.pipeline.tags[0] == "composition"
+    assert cfg.pipeline.checks["threshold"] == 0.95
+    print("first tag", cfg.pipeline.tags[0])
+    print("checks", describe_checks(cfg.pipeline.checks))
+    print("report", cfg.pipeline.output_uri)
 
     print("resolved pipeline:")
     pprint(composed.resolved["pipeline"], sort_dicts=True)

@@ -11,12 +11,36 @@ The package imports as `weave`:
 ```python
 from weave import (
     ConfigEntrypoint,
+    ConfigView,
     compose_config,
     compose_config_from_args,
     instantiate,
     resolve_structural,
 )
 ```
+
+## Read a configuration
+
+Use `.cfg` to read settings after composition. Try this from the repository
+root with the [example configuration](examples/project-cli-argv/configs/experiment.yaml).
+
+```python
+from weave import compose_config
+
+result = compose_config("examples/project-cli-argv/configs/experiment.yaml")
+cfg = result.cfg
+analysis = cfg.analysis                 # Read-only section
+assert analysis.tolerance == 0.05
+assert analysis.groups[0].name == "baseline"
+assert analysis["tolerance"] == cfg.analysis.tolerance
+assert cfg.service._target_ == "services:AdapterService"
+```
+
+Reading a setting never constructs an object. When you explicitly select
+`service` with `ConfigEntrypoint`, `result.cfg.service` returns the instance
+and `result.composed_config.cfg.service` still shows the declaration.
+See [dot access](docs/features/config-composition.md#dot-access) and the
+[runnable adapter](examples/project-cli-argv/).
 
 ## Features
 

@@ -18,6 +18,19 @@ It demonstrates:
 - selected instantiation of an explicit trusted config path;
 - migration diagnostics for old `<command> <base-config> ...` helper input.
 
+## Read settings and a selected object
+
+The adapter selects the `service` path under the alias `adapter`. The example
+uses the same view to read an ordinary setting, a list element and that object.
+
+```python
+cfg = selected_result.cfg
+assert cfg.analysis.tolerance == 0.05
+assert cfg.analysis.groups[0].name == "baseline"
+assert cfg.service is selected_result.objects["adapter"]
+assert selected_result.composed_config.cfg.service._target_ == "services:AdapterService"
+```
+
 ## Run
 
 Run from the repository root:

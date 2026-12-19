@@ -8,6 +8,11 @@ model:
   hidden_size: 64
 trainer:
   epochs: 3
+analysis:
+  tolerance: 0.05
+  groups:
+    - name: baseline
+    - name: comparison
 service:
   _target_: services:AdapterService
   name: baseline-service
