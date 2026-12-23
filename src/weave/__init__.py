@@ -10,6 +10,7 @@ from .__version__ import __version__
 from .errors import ConfigError
 
 if TYPE_CHECKING:
+    from .prepared import PreparedConfig, prepare_config
     from .ordered import (
         encode_ordered_config,
         decode_ordered_config,
@@ -59,6 +60,8 @@ _OPTIONAL_SYMBOLS: Final = frozenset(
         "encode_ordered_config",
         "decode_ordered_config",
         "ordered_config_fingerprint",
+        "PreparedConfig",
+        "prepare_config",
         "ComposedConfig",
         "ConfigView",
         "ConfigEntrypoint",
@@ -96,6 +99,10 @@ _OPTIONAL_SYMBOLS: Final = frozenset(
 
 def _resolve_optional_symbol(name: str) -> object:
     match name:
+        case "prepare_config" | "PreparedConfig":
+            from . import prepared
+
+            return getattr(prepared, name)
         case "encode_ordered_config" | "decode_ordered_config" | "ordered_config_fingerprint":
             from . import ordered
 
@@ -187,6 +194,8 @@ __all__ = [
     "ordered_config_fingerprint",
     "__version__",
     "ConfigError",
+    "PreparedConfig",
+    "prepare_config",
     "ComposedConfig",
     "ConfigView",
     "ConfigEntrypoint",
