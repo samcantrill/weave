@@ -63,8 +63,10 @@ prepared.verify_unchanged()
 ```
 
 Literal updates within the selection copy only that section. Includes already
-expanded into static values can be reused. Interpolation, recipes, additions,
-include changes and updates outside the selection use full composition with
+expanded into static values can be reused. Whole-value absolute references
+like `${analysis.tolerance}` are resolved within the section when no
+references cross its boundary in either direction. Other expressions, recipes,
+additions, include changes and external updates use full composition with
 the original environment snapshot. Shared overrides precede each variant.
 Keep a prepared configuration local to one operation. Call
 `verify_unchanged()` before accepting the results to recheck the base,

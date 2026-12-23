@@ -82,3 +82,67 @@ def test_include_replacement_replays_local_settings(tmp_path):
     )
     assert prepared.resolve(select="job") == {"v": 1, "other": 2}
     prepared.verify_unchanged()
+
+
+@pytest.mark.parametrize("mirror", ["", "  mirror: ${job.n}\n  chain: ${job.mirror}\n"])
+def test_independent_selection_composes_once(tmp_path, mirror):
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "job:\n  n: null\n  sweep: [1,2]\n"
+        + mirror
+        + "other:\n  n: 1\n  mirror: ${other.n}\n"
+    )
+    prepared = prepare_config(path, overrides=["other.n=3"])
+    with patch("weave.prepared.compose_config", side_effect=AssertionError):
+        for value in ['"001"', "true", '{"items":[4,null]}']:
+            update = [f"job.n={value}"]
+            expected = compose_config(path, overrides=["other.n=3", *update]).resolved[
+                "job"
+            ]
+            del expected["sweep"]
+            result = prepared.resolve(select="job", exclude=["sweep"], overrides=update)
+            assert expected == result
+            result.clear()
+        assert prepared.resolve(select="job", overrides=["job.n=1"])["sweep"] == [1, 2]
+    assert prepared.resolve()["job"]["n"] is None
+    prepared.verify_unchanged()
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "${job.n.x}",
+        "${job}",
+        "${job.n}",
+        "${.label}",
+        "prefix-${report.label}",
+        "${oc.env:TAG}",
+    ],
+)
+def test_fallback_preserves_full_context(tmp_path, expression):
+    from weave.errors import ConfigInterpolationError
+
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "job: {n: {x: 1}}\nreport:\n  label: first\n  mirror: " + expression + "\n"
+    )
+    prepared = prepare_config(path, environment={"TAG": "safe"})
+    with patch("weave.prepared.compose_config", wraps=compose_config) as compose:
+        if expression == "${job.n.x}":
+            with pytest.raises(ConfigInterpolationError):
+                prepared.resolve(select="job", overrides=["job.n={}"])
+        else:
+            assert prepared.resolve(select="job", overrides=["job.n={}"]) == {"n": {}}
+        assert compose.call_count == 1
+
+
+def test_exclusion_and_diagnostics(tmp_path):
+    from weave.errors import ConfigInterpolationError
+
+    path = tmp_path / "config.yaml"
+    path.write_text("job:\n  x: {n: 1}\n  sweep: ${job.x.n}\n")
+    prepared = prepare_config(path, overrides=["job.x.n=5"])
+    with pytest.raises(ConfigInterpolationError):
+        prepared.resolve(select="job", exclude=("sweep",), overrides=["job.x={}"])
+    with pytest.raises(OverrideApplyError, match="order=1"):
+        prepared.resolve(select="job", overrides=["job.missing=1"])
