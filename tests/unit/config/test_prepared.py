@@ -115,7 +115,9 @@ def test_independent_selection_composes_once(tmp_path, mirror):
         "${job}",
         "${job.n}",
         "${.label}",
-        "prefix-${report.label}",
+        "prefix-${report.label}-${job.n}",
+        r"escaped-\${report.label}",
+        "prefix-${job.n.x}",
         "${oc.env:TAG}",
     ],
 )
@@ -128,7 +130,7 @@ def test_fallback_preserves_full_context(tmp_path, expression):
     )
     prepared = prepare_config(path, environment={"TAG": "safe"})
     with patch("weave.prepared.compose_config", wraps=compose_config) as compose:
-        if expression == "${job.n.x}":
+        if expression.endswith("${job.n.x}"):
             with pytest.raises(ConfigInterpolationError):
                 prepared.resolve(select="job", overrides=["job.n={}"])
         else:
@@ -146,3 +148,20 @@ def test_exclusion_and_diagnostics(tmp_path):
         prepared.resolve(select="job", exclude=("sweep",), overrides=["job.x={}"])
     with pytest.raises(OverrideApplyError, match="order=1"):
         prepared.resolve(select="job", overrides=["job.missing=1"])
+
+
+def test_embedded_references_reuse_projection(tmp_path):
+    path = tmp_path / "config.yaml"
+    (tmp_path / "job.yaml").write_text("n: 0\nlabel: run-${job.n}-${job.n}x\n")
+    path.write_text(
+        "job: {_include_: job.yaml}\nreport:\n  tag: test\n  names: ['a-${report.tag}-b']\n"
+    )
+    with patch("weave.prepared.compose_config", wraps=compose_config) as compose:
+        prepared = prepare_config(path)
+        for value in ["1", "true", '"001"', "null"]:
+            overrides = [f"job.n={value}"]
+            assert (
+                prepared.resolve(select="job", overrides=overrides)
+                == compose_config(path, overrides=overrides).resolved["job"]
+            )
+        assert compose.call_count == 1

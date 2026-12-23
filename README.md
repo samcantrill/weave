@@ -63,8 +63,8 @@ prepared.verify_unchanged()
 ```
 
 Literal updates within the selection copy only that section. Includes already
-expanded into static values can be reused. Whole-value absolute references
-like `${analysis.tolerance}` are resolved within the section when no
+expanded into static values can be reused. Simple absolute references such as
+`${analysis.tolerance}` and `run-${report.name}` are resolved within the section when no
 references cross its boundary in either direction. Other expressions, recipes,
 additions, include changes and external updates use full composition with
 the original environment snapshot. Shared overrides precede each variant.
