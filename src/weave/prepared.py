@@ -5,15 +5,17 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from pathlib import Path
+import re
 
 from .api import ComposedConfig, compose_config
 from .digests import hash_bytes
-from .errors import ConfigValidationError
-from .interpolation import _snapshot_environment
+from .errors import ConfigError, ConfigValidationError
+from .interpolation import _snapshot_environment, resolve_interpolation
 from .overrides import apply_overrides, parse_overrides
 from .plain import PlainData
 from .provenance import ParsedOverride
 from .recipes import RecipeCatalog
+from .validation import validate_top_level_fields
 
 
 def _literal(value: PlainData) -> bool:
@@ -42,6 +44,44 @@ def _section(
     return {k: v for k, v in node.items() if k not in exclude}
 
 
+_REFERENCE = re.compile(r"\$\{([a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*)\}", re.ASCII)
+_Projection = tuple[dict[str, PlainData], bool]
+
+
+def _independent(
+    root: dict[str, PlainData], parts: tuple[str, ...], exclude: Sequence[str]
+) -> bool:
+    """Only accept whole absolute references with both ends on the same side."""
+
+    def inside(path: tuple[str, ...]) -> bool:
+        return path[: len(parts)] == parts and (
+            len(path) == len(parts) or path[len(parts)] not in exclude
+        )
+
+    def check(value: PlainData, path: tuple[str, ...]) -> bool:
+        if isinstance(value, dict):
+            return all(
+                key not in {"_include_", "_recipe_"}
+                and _literal(key)
+                and check(child, (*path, key))
+                for key, child in value.items()
+            )
+        if isinstance(value, list):
+            return all(check(child, (*path, str(i))) for i, child in enumerate(value))
+        if _literal(value):
+            return True
+        if not isinstance(value, str) or not (match := _REFERENCE.fullmatch(value)):
+            return False
+        target = tuple(match[1].split("."))
+        # An ancestor can contain both selected and omitted data. Interpolated
+        # selection parents must also go through the normal override checks.
+        if parts[: len(target)] == target or parts[: len(path)] == path:
+            return False
+        return inside(path) == inside(target)
+
+    return check(root, ())
+
+
 class PreparedConfig:
     """One composition environment. Each resolve returns independent plain data."""
 
@@ -61,6 +101,11 @@ class PreparedConfig:
         self._sources: dict[Path, str] = {}
         base = self._compose(())
         self._base = base.resolved
+        self._unresolved = base.unresolved
+        self._recipes = bool(base.recipe_manifest)
+        self._sections: dict[
+            tuple[tuple[str, ...], tuple[str, ...]], _Projection | None
+        ] = {}
         self._static = (
             not base.recipe_manifest
             and _literal(base.unresolved)
@@ -95,6 +140,25 @@ class PreparedConfig:
                     f"Configuration changed during preparation: {path}"
                 )
 
+    def _projection(
+        self, parts: tuple[str, ...], exclude: tuple[str, ...]
+    ) -> _Projection | None:
+        key = parts, exclude
+        if key not in self._sections:
+            if self._recipes or not (
+                self._static or _independent(self._unresolved, parts, exclude)
+            ):
+                self._sections[key] = None
+            else:
+                section: dict[str, PlainData] = _section(
+                    self._unresolved, parts, exclude
+                )
+                interpolate = not self._static and not _literal(section)
+                for parent in reversed(parts):
+                    section = {parent: section}
+                self._sections[key] = section, interpolate
+        return self._sections[key]
+
     def resolve(
         self,
         *,
@@ -128,15 +192,24 @@ class PreparedConfig:
                 and _literal(item.value)
             )
 
-        parsed = parse_overrides(overrides)
-        if self._static and all(map(confined, parsed)):
-            projected: dict[str, PlainData] = _section(self._base, parts, exclude)
-            for key in reversed(parts):
-                projected = {key: projected}
-            return _section(apply_overrides(projected, parsed), parts, ())
+        try:
+            parsed = parse_overrides(overrides)
+            if all(map(confined, parsed)):
+                projection = self._projection(parts, tuple(exclude))
+                if projection is not None:
+                    template, interpolate = projection
+                    updated = apply_overrides(template, parsed)
+                    if interpolate:
+                        updated = validate_top_level_fields(
+                            resolve_interpolation(
+                                updated, environment=self._environment
+                            )
+                        )
+                    return _section(updated, parts, ())
+        except ConfigError:
+            # Recover the original authorship and combined override indices.
+            pass
 
-        # Interpolation may cross the selected boundary in either direction.
-        # Includes and recipes also run before ordinary overrides.
         return _section(self._compose(overrides).resolved, parts, exclude)
 
 
