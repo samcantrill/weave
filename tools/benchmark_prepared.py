@@ -15,6 +15,8 @@ def benchmark(path: Path, size: int, mode: str) -> None:
         job["mirror"] = "${job.i}"
     if mode == "unrelated":
         report["label"] = "${report.n}"
+    if mode == "embedded":
+        report["label"] = "run-${report.n}"
     path.write_text(json.dumps({"job": job, "report": report}))
     start = perf_counter()
     prepared = prepare_config(path)
@@ -40,5 +42,5 @@ def benchmark(path: Path, size: int, mode: str) -> None:
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
         for count in (12, 64, 128, 512):
-            for kind in ("literal", "unrelated", "local"):
+            for kind in ("literal", "unrelated", "embedded", "local"):
                 benchmark(Path(folder) / "test.yaml", count, kind)
