@@ -42,6 +42,35 @@ and `result.composed_config.cfg.service` still shows the declaration.
 See [dot access](docs/features/config-composition.md#dot-access) and the
 [runnable adapter](examples/project-cli-argv/).
 
+## Repeated configuration variants
+
+When many variants change a small section, prepare the shared settings once.
+Each call returns an independent dictionary. Selection uses a dotted mapping
+path. Exclude large child mappings or lists that the caller does not need.
+
+```python
+from weave import prepare_config
+
+prepared = prepare_config("examples/project-cli-argv/configs/experiment.yaml")
+for tolerance in (0.01, 0.05):
+    settings = prepared.resolve(
+        select="analysis",
+        exclude=("groups",),
+        overrides=[f"analysis.tolerance={tolerance}"],
+    )
+    assert settings["tolerance"] == tolerance
+prepared.verify_unchanged()
+```
+
+Literal updates within the selection copy only that section. Includes already
+expanded into static values can be reused. Interpolation, recipes, additions,
+include changes and updates outside the selection use full composition with
+the original environment snapshot. Shared overrides precede each variant.
+Keep a prepared configuration local to one operation. Call
+`verify_unchanged()` before accepting the results to recheck the base,
+overlay and included files. Use `compose_config` when you need each variant's
+full provenance, redaction or artifact fingerprint.
+
 ## Features
 
 - YAML loading with duplicate-key checks and plain-data validation.
