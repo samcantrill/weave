@@ -10,7 +10,11 @@ import re
 from .api import ComposedConfig, compose_config
 from .digests import hash_bytes
 from .errors import ConfigError, ConfigValidationError
-from .interpolation import _snapshot_environment, resolve_interpolation
+from .interpolation import (
+    _iter_interpolation_tokens,
+    _snapshot_environment,
+    resolve_interpolation,
+)
 from .overrides import apply_overrides, parse_overrides
 from .plain import PlainData
 from .provenance import ParsedOverride
@@ -51,7 +55,7 @@ _Projection = tuple[dict[str, PlainData], bool]
 def _independent(
     root: dict[str, PlainData], parts: tuple[str, ...], exclude: Sequence[str]
 ) -> bool:
-    """Only accept whole absolute references with both ends on the same side."""
+    """Accept simple absolute references with both ends on the same side."""
 
     def inside(path: tuple[str, ...]) -> bool:
         return path[: len(parts)] == parts and (
@@ -70,14 +74,21 @@ def _independent(
             return all(check(child, (*path, str(i))) for i, child in enumerate(value))
         if _literal(value):
             return True
-        if not isinstance(value, str) or not (match := _REFERENCE.fullmatch(value)):
+        if not isinstance(value, str) or "\\" in value or parts[: len(path)] == path:
             return False
-        target = tuple(match[1].split("."))
-        # An ancestor can contain both selected and omitted data. Interpolated
-        # selection parents must also go through the normal override checks.
-        if parts[: len(target)] == target or parts[: len(path)] == path:
+        # The scanner also yields nested tokens and skips unmatched openings.
+        # Require full coverage and reject every non-simple expression.
+        tokens = _iter_interpolation_tokens(value)
+        if not tokens or len(tokens) != value.count("${"):
             return False
-        return inside(path) == inside(target)
+        for token, _ in tokens:
+            if not (match := _REFERENCE.fullmatch(token)):
+                return False
+            target = tuple(match[1].split("."))
+            # An ancestor may include selected and excluded values.
+            if parts[: len(target)] == target or inside(path) != inside(target):
+                return False
+        return True
 
     return check(root, ())
 
